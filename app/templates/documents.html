@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Documents{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Your documents</h1>
+  <p class="muted">Upload PDF or DOCX files (up to {{ max_mb }} MB each, {{ max_files }} at a time). Scanned PDFs are read with Tesseract OCR.
+    Only you can see or search your documents.</p>
+  <form method="post" action="{{ url_for('documents.upload') }}" enctype="multipart/form-data" class="upload">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="file" name="files" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple required>
+    <button type="submit" class="primary">Upload</button>
+  </form>
+</section>
+
+<section class="card">
+  {% if documents %}
+  <div class="table-wrap">
+  <table class="docs">
+    <thead>
+      <tr><th>File</th><th>Status</th><th>Pages</th><th>Chunks</th><th>Uploaded</th><th></th></tr>
+    </thead>
+    <tbody>
+    {% for d in documents %}
+      <tr data-id="{{ d.id }}" data-status="{{ d.status }}">
+        <td>
+          <div class="fname">{{ d.original_name }}</div>
+          <div class="muted small">{{ d.file_type|upper }} · {{ (d.size_bytes / 1024)|round(1) }} KB</div>
+          {% if d.error %}<div class="msg error small">{{ d.error }}</div>{% endif %}
+          {% if d.warning %}<div class="msg warning small">{{ d.warning }}</div>{% endif %}
+        </td>
+        <td><span class="badge {{ d.status }}">{{ d.status }}</span></td>
+        <td>{{ d.page_count if d.page_count is not none else ('n/a' if d.file_type == 'docx' else '–') }}</td>
+        <td>{{ d.chunk_count }}</td>
+        <td class="small">{{ d.created_at }} UTC</td>
+        <td class="actions">
+          <form method="post" action="{{ url_for('documents.reprocess', doc_id=d.id) }}" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="secondary" {{ 'disabled' if d.status in ('pending', 'processing') }}>Reprocess</button>
+          </form>
+          <form method="post" action="{{ url_for('documents.delete', doc_id=d.id) }}" class="inline"
+                onsubmit="return confirm('Delete this document and its index entries?');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="danger">Delete</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <form method="post" action="{{ url_for('documents.rebuild_index') }}" class="rebuild">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="secondary">Rebuild my search index</button>
+    <span class="muted small">Use this if search results seem wrong. It re-embeds your stored text and can take a while.</span>
+  </form>
+  {% else %}
+  <p class="muted">No documents yet. Upload one above, then ask questions about it on the Chat page.</p>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Poll processing status and refresh when any document changes state.
+(function () {
+  const rows = [...document.querySelectorAll("tr[data-id]")];
+  const busy = () => rows.some(r => ["pending", "processing"].includes(r.dataset.status));
+  if (!busy()) return;
+  const known = Object.fromEntries(rows.map(r => [r.dataset.id, r.dataset.status]));
+  const timer = setInterval(async () => {
+    try {
+      const resp = await fetch("{{ url_for('documents.status') }}", {headers: {"Accept": "application/json"}});
+      if (!resp.ok) return;
+      const docs = await resp.json();
+      if (docs.some(d => known[d.id] !== undefined && known[d.id] !== d.status)) {
+        clearInterval(timer);
+        location.reload();
+      }
+    } catch (e) { /* server restarting; try again next tick */ }
+  }, 3000);
+})();
+</script>
+{% endblock %}

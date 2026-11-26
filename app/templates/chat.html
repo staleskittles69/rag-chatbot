@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Chat{% endblock %}
+{% block main_class %}chat-layout{% endblock %}
+{% block content %}
+<aside class="sidebar" id="sidebar">
+  <a class="button primary block" href="{{ url_for('chat.index') }}">+ New conversation</a>
+  <h2 class="muted small">Conversations</h2>
+  <ul class="conv-list" id="conv-list">
+    {% for c in conversations %}
+    <li><a href="{{ url_for('chat.index', conversation_id=c.id) }}"
+           class="{{ 'active' if conversation and conversation.id == c.id }}">{{ c.title }}</a></li>
+    {% else %}
+    <li class="muted small empty">No conversations yet.</li>
+    {% endfor %}
+  </ul>
+</aside>
+
+<section class="chat">
+  <div class="chat-head">
+    <button type="button" class="secondary toggle-sidebar" id="toggle-sidebar" aria-controls="sidebar">☰</button>
+    <label for="model" class="muted small">Model</label>
+    <select id="model">
+      {% for m in models %}
+      <option value="{{ m.tag }}" {{ 'selected' if m.tag == selected_model }}>
+        {{ m.label }} ({{ m.tag }}){{ '' if m.installed else ' — not installed' }}
+      </option>
+      {% endfor %}
+    </select>
+  </div>
+
+  {% if ollama_error %}<div class="banner error">{{ ollama_error }}</div>{% endif %}
+  {% set missing = models | rejectattr('installed') | list %}
+  {% if not ollama_error and missing %}
+  <div class="banner warning">Not installed: {% for m in missing %}<code>ollama pull {{ m.tag }}</code>{{ ', ' if not loop.last }}{% endfor %}</div>
+  {% endif %}
+  {% if not ready_docs %}
+  <div class="banner info">You have no processed documents yet. <a href="{{ url_for('documents.index') }}">Upload a PDF or DOCX</a> to start asking questions.</div>
+  {% endif %}
+
+  <div class="messages" id="messages" aria-live="polite">
+    <div class="empty-chat muted" id="empty-chat" {{ 'hidden' if messages }}>
+      Ask a question about your uploaded documents. Answers cite the source file and page.
+    </div>
+  </div>
+
+  <form class="composer" id="composer">
+    <textarea id="question" rows="2" maxlength="4000" placeholder="Ask about your documents…  (Enter to send, Shift+Enter for a new line)" required></textarea>
+    <button type="submit" class="primary" id="send">Send</button>
+  </form>
+</section>
+
+<script type="application/json" id="initial-data">{{ {
+  "conversation_id": conversation.id if conversation else none,
+  "messages": messages,
+  "chat_url": url_for('chat.ask'),
+  "conversation_url": url_for('chat.index', conversation_id=0)
+} | tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='chat.js') }}"></script>{% endblock %}

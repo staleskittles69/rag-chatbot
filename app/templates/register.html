@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Register{% endblock %}
+{% block content %}
+<section class="card auth">
+  <h1>Create an account</h1>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Username <input name="username" autocomplete="username" required minlength="3" maxlength="40"
+      pattern="[A-Za-z0-9_.\-]{3,40}" value="{{ request.form.get('username', '') }}" autofocus></label>
+    <label>Password <input name="password" type="password" autocomplete="new-password" required minlength="8"></label>
+    <label>Confirm password <input name="confirm" type="password" autocomplete="new-password" required minlength="8"></label>
+    <button type="submit" class="primary">Register</button>
+  </form>
+  <p class="muted">Already registered? <a href="{{ url_for('auth.login') }}">Log in</a></p>
+</section>
+{% endblock %}
