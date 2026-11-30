@@ -9,7 +9,7 @@
 </head>
 <body class="{% block body_class %}{% endblock %}">
   <header class="topbar">
-    <a class="brand" href="{{ url_for('chat.index') }}">📚 DocChat <span class="muted">local</span></a>
+    <a class="brand" href="{{ url_for('chat.index') }}">DocChat <span class="muted">local</span></a>
     {% if current_user.is_authenticated %}
     <nav>
       <a href="{{ url_for('chat.index') }}" class="{{ 'active' if request.blueprint == 'chat' }}">Chat</a>

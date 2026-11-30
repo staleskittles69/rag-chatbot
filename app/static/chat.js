@@ -18,9 +18,22 @@
     return node;
   }
 
-  function render(msg) {
+  // Lucide chevron-right, built as DOM nodes so nothing goes through innerHTML.
+  function chevron() {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("class", "icon chev");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", "m9 18 6-6-6-6");
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function render(msg, fresh) {
     empty.hidden = true;
-    const wrap = el("div", `msg-row ${msg.role}`);
+    const wrap = el("div", `msg-row ${msg.role}${fresh ? " fresh" : ""}`);
     const bubble = el("div", `bubble ${msg.role}${msg.is_error ? " error" : ""}`);
     bubble.appendChild(el("div", "text", msg.content));
     if (msg.role === "assistant") {
@@ -29,8 +42,16 @@
         box.appendChild(el("div", "sources-title", "Sources"));
         msg.sources.forEach(s => {
           const item = el("details", "source");
-          const page = s.page ? `page ${s.page}` : "page n/a";
-          item.appendChild(el("summary", "", `📄 [${s.n}] ${s.filename} · ${page}`));
+          const summary = el("summary");
+          summary.appendChild(chevron());
+          summary.appendChild(el("span", "cite-n", `[${s.n}]`));
+          const file = el("span", "cite-file", s.filename);
+          file.title = s.filename;
+          summary.appendChild(file);
+          const tag = el("span", "page-tag", s.page ? `p. ${s.page}` : "no page");
+          if (!s.page) tag.title = "This file has no page numbers";
+          summary.appendChild(tag);
+          item.appendChild(summary);
           item.appendChild(el("p", "snippet", s.snippet));
           box.appendChild(item);
         });
@@ -44,13 +65,13 @@
     return wrap;
   }
 
-  data.messages.forEach(render);
+  data.messages.forEach(m => render(m));
 
   async function ask(question) {
     busy = true;
     send.disabled = true;
-    const pendingUser = render({role: "user", content: question});
-    const thinking = render({role: "assistant", content: `Searching your documents and asking ${model.value}…`});
+    const pendingUser = render({role: "user", content: question}, true);
+    const thinking = render({role: "assistant", content: `Searching your documents and asking ${model.value}…`}, true);
     thinking.classList.add("thinking");
     try {
       const resp = await fetch(data.chat_url, {
@@ -65,7 +86,7 @@
         return;
       }
       pendingUser.remove();
-      body.messages.forEach(render);
+      body.messages.forEach(m => render(m, m.role === "assistant"));
       if (conversationId !== body.conversation_id) {
         conversationId = body.conversation_id;
         const url = data.conversation_url.replace(/\/0$/, `/${conversationId}`);
@@ -101,6 +122,13 @@
     input.value = "";
     ask(q);
   });
+  // Grow the composer with its content, up to the CSS max-height.
+  function fit() {
+    input.style.height = "auto";
+    input.style.height = `${input.scrollHeight + 2}px`;
+  }
+  input.addEventListener("input", fit);
+  form.addEventListener("submit", () => requestAnimationFrame(fit));
   input.addEventListener("keydown", e => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
